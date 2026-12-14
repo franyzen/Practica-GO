@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import engine, Base
 from backend import models
+from backend.routers import auth
 #carga las variables de el archivo .env
 load_dotenv()
 
@@ -25,8 +26,9 @@ app.add_middleware(
     allow_methods=["*"],  
     allow_headers=["*"],
 )
-
+app.include_router(auth.router)
 #Ruta de prueba para verificar que el servidor y el .env funcionan 
+
 @app.get("/")
 def root():
     api_key = os.getenv("CAT_API_KEY")
@@ -34,3 +36,4 @@ def root():
         "mensaje": "Backend de FastAPI funcionando correctamente",
         "api_key_cargada": bool(api_key)
     }
+
