@@ -2,9 +2,13 @@ import os
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from backend.database import engine, Base
+from backend import models
 #carga las variables de el archivo .env
 load_dotenv()
+
+# Crea las tablas en app.db
+Base.metadata.create_all(bind=engine)
 
 #creamos las instancias de fastapi
 app = FastAPI(
