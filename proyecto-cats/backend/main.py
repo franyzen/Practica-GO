@@ -12,3 +12,21 @@ app = FastAPI(
     description="Backend con autentificacion JWT y consumo de the Cat API",
     version="1.0.0"
 )
+
+#Configura CORS para permitir peticiones desde el frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  
+    allow_credentials=True,
+    allow_methods=["*"],  
+    allow_headers=["*"],
+)
+
+#Ruta de prueba para verificar que el servidor y el .env funcionan 
+@app.get("/")
+def root():
+    api_key = os.getenv("CAT_API_KEY")
+    return {
+        "mensaje": "Backend de FastAPI funcionando correctamente",
+        "api_key_cargada": bool(api_key)
+    }
