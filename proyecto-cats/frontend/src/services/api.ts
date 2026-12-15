@@ -27,6 +27,27 @@ export interface TokenResponse {
   user: User
 }
 
+export interface CatBreed {
+  id: string
+  name: string
+  origin: string
+  temperament: string
+  description: string
+  life_span: string
+  image_url: string | null
+  wikipedia_url: string | null
+}
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 interface ValidationErrorItem {
   msg?: string
 }
@@ -71,8 +92,11 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
       ...options,
       headers,
     })
-  } catch {
-    throw new Error('No se pudo conectar con el servidor. Verifica que FastAPI esté activo.')
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error
+    }
+    throw new ApiError('No se pudo conectar con el servidor. Verifica que FastAPI esté activo.', 0)
   }
 
   const data = (await response.json().catch(() => null)) as FastApiErrorBody | T | null
@@ -82,10 +106,15 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
       data as FastApiErrorBody | null,
       `Error en la solicitud (${response.status})`,
     )
-    throw new Error(message)
+    throw new ApiError(message, response.status)
   }
 
   return data as T
+}
+
+function authHeaders(token?: string | null): HeadersInit {
+  const resolved = token ?? getStoredToken()
+  return resolved ? { Authorization: `Bearer ${resolved}` } : {}
 }
 
 export function registerUser(payload: RegisterPayload): Promise<User> {
@@ -107,8 +136,38 @@ export async function loginUser(payload: LoginPayload): Promise<TokenResponse> {
 export function getCurrentUser(token: string): Promise<User> {
   return requestJson<User>('/auth/me', {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: authHeaders(token),
+  })
+}
+
+export function fetchCatBreeds(
+  limit = 12,
+  page = 0,
+  signal?: AbortSignal,
+): Promise<CatBreed[]> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    page: String(page),
+  })
+  return requestJson<CatBreed[]>(`/cats/breeds?${params.toString()}`, {
+    method: 'GET',
+    headers: authHeaders(),
+    signal,
+  })
+}
+
+export function searchCatBreeds(
+  query: string,
+  limit = 12,
+  signal?: AbortSignal,
+): Promise<CatBreed[]> {
+  const params = new URLSearchParams({
+    q: query,
+    limit: String(limit),
+  })
+  return requestJson<CatBreed[]>(`/cats/search?${params.toString()}`, {
+    method: 'GET',
+    headers: authHeaders(),
+    signal,
   })
 }

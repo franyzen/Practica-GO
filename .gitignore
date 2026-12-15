@@ -28,6 +28,8 @@ go.work.sum
 
 # env file
 .env
+GUIA_SISTEMA.md
+
 
 # Editor/IDE
 # .idea/

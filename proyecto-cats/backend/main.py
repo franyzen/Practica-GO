@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import engine, Base
 from backend import models
-from backend.routers import auth
+from backend.routers import auth, cats
 #carga las variables de el archivo .env
 load_dotenv()
 
@@ -27,6 +27,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(cats.router)
 #Ruta de prueba para verificar que el servidor y el .env funcionan 
 
 @app.get("/")

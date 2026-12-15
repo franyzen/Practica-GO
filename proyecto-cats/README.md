@@ -17,7 +17,7 @@ proyecto-cats/
 │   ├── security.py              # Hashing bcrypt, generación JWT y get_current_user
 │   └── routers/
 │       ├── auth.py              # Endpoints /auth/register, /auth/login y /auth/me
-│       └── cats.py              # Reservado para la integración con The Cat API
+│       └── cats.py              # Endpoints /cats/breeds y /cats/search (The Cat API)
 └── frontend/
     ├── index.html
     └── src/
@@ -57,9 +57,10 @@ proyecto-cats/
    - Comprueba que el usuario asociado siga existiendo en SQLite.
 4. Si el token es válido, el usuario entra directo a `MainView.vue`. Si expiró o es inválido (`401`), el frontend elimina el token guardado y vuelve a `LoginView.vue`.
 
-### D. Vista principal y cierre de sesión
-- `MainView.vue` muestra la barra superior con el nombre del usuario autenticado y el botón **Cerrar sesión**, además del contenedor principal vacío listo para integrar **The Cat API** y el buscador.
-- Al pulsar **Cerrar sesión**, se elimina el token de `localStorage` y se vuelve al **Login**.
+### D. Vista principal, consumo de The Cat API y cierre de sesión
+- `MainView.vue` consulta al backend (`GET /cats/breeds` y `GET /cats/search?q=...`) enviando el JWT en `Authorization: Bearer <token>`.
+- El backend (`backend/routers/cats.py`) valida los parámetros de entrada, consulta **The Cat API** mediante `httpx.AsyncClient`, resuelve las imágenes de las razas y devuelve los datos normalizados (`CatBreedResponse`).
+- Incluye una barra de búsqueda en tiempo real (con *debounce* y cancelación de peticiones previas), sugerencias rápidas, paginación en el catálogo general y botón **Cerrar sesión**.
 
 ---
 
@@ -71,6 +72,8 @@ proyecto-cats/
 | `POST` | `/auth/register` | Pública | Registra un usuario nuevo y devuelve sus datos básicos (`201`). |
 | `POST` | `/auth/login` | Pública | Valida credenciales y devuelve `access_token` + datos del usuario. |
 | `GET` | `/auth/me` | Bearer JWT | Verifica el token activo y devuelve los datos del usuario autenticado. |
+| `GET` | `/cats/breeds` | Bearer JWT | Lista razas desde The Cat API con paginación (`limit`, `page`). |
+| `GET` | `/cats/search` | Bearer JWT | Busca razas en tiempo real en The Cat API (`q`, `limit`). |
 
 ---
 

@@ -37,3 +37,15 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+# Esquema normalizado para devolver razas de The Cat API al frontend
+class CatBreedResponse(BaseModel):
+    id: str
+    name: str
+    origin: str = ""
+    temperament: str = ""
+    description: str = ""
+    life_span: str = ""
+    image_url: str | None = None
+    wikipedia_url: str | None = None
