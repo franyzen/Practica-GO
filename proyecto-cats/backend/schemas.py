@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, model_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator, ConfigDict
 
 # Esquema para validar los datos que llegan al registrarse
 class UserRegister(BaseModel):
@@ -7,6 +7,11 @@ class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=72)
     confirm_password: str = Field(..., min_length=6, max_length=72)
+
+    @field_validator("nombre", "apellido", mode="before")
+    @classmethod
+    def limpiar_espacios(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validar_contrasenas(self):
