@@ -1,5 +1,5 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-const TOKEN_STORAGE_KEY = 'catscope_access_token'
+const TOKEN_STORAGE_KEY = 'catapi_access_token'
 
 export interface User {
   id: number
@@ -27,15 +27,13 @@ export interface TokenResponse {
   user: User
 }
 
-export interface CatBreed {
-  id: string
+export interface HttpCat {
+  status: number
   name: string
-  origin: string
-  temperament: string
   description: string
-  life_span: string
-  image_url: string | null
-  wikipedia_url: string | null
+  image_url: string
+  detail_url: string | null
+  category: string
 }
 
 export class ApiError extends Error {
@@ -140,32 +138,36 @@ export function getCurrentUser(token: string): Promise<User> {
   })
 }
 
-export function fetchCatBreeds(
+export function fetchHttpCats(
   limit = 12,
   page = 0,
+  category?: string,
   signal?: AbortSignal,
-): Promise<CatBreed[]> {
+): Promise<HttpCat[]> {
   const params = new URLSearchParams({
     limit: String(limit),
     page: String(page),
   })
-  return requestJson<CatBreed[]>(`/cats/breeds?${params.toString()}`, {
+  if (category) {
+    params.set('category', category)
+  }
+  return requestJson<HttpCat[]>(`/cats/http?${params.toString()}`, {
     method: 'GET',
     headers: authHeaders(),
     signal,
   })
 }
 
-export function searchCatBreeds(
+export function searchHttpCats(
   query: string,
   limit = 12,
   signal?: AbortSignal,
-): Promise<CatBreed[]> {
+): Promise<HttpCat[]> {
   const params = new URLSearchParams({
     q: query,
     limit: String(limit),
   })
-  return requestJson<CatBreed[]>(`/cats/search?${params.toString()}`, {
+  return requestJson<HttpCat[]>(`/cats/search?${params.toString()}`, {
     method: 'GET',
     headers: authHeaders(),
     signal,

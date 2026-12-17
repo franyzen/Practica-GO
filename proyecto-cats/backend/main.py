@@ -1,4 +1,3 @@
-import os
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,8 +12,8 @@ Base.metadata.create_all(bind=engine)
 
 #creamos las instancias de fastapi
 app = FastAPI(
-    title="Cat API Auth App",
-    description="Backend con autentificacion JWT y consumo de the Cat API",
+    title="CatApi Auth App",
+    description="Backend con autenticación JWT y consumo de http.cat",
     version="1.0.0"
 )
 
@@ -32,9 +31,8 @@ app.include_router(cats.router)
 
 @app.get("/")
 def root():
-    api_key = os.getenv("CAT_API_KEY")
     return {
         "mensaje": "Backend de FastAPI funcionando correctamente",
-        "api_key_cargada": bool(api_key)
+        "api_externa": "https://http.cat"
     }
 

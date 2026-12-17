@@ -1,6 +1,6 @@
-# CatScope — Documentación del Sistema
+# CatApi — Documentación del Sistema
 
-Aplicación web con autenticación de usuarios (Registro, Inicio de Sesión y Verificación de Sesión JWT) construida con **FastAPI** en el backend y **Vue 3 + TypeScript** en el frontend, preparada para integrar **The Cat API**.
+Aplicación web con autenticación de usuarios (Registro, Inicio de Sesión y Verificación de Sesión JWT) construida con **FastAPI** en el backend y **Vue 3 + TypeScript** en el frontend, conectada a **http.cat** (`https://http.cat/`).
 
 ---
 
@@ -17,7 +17,7 @@ proyecto-cats/
 │   ├── security.py              # Hashing bcrypt, generación JWT y get_current_user
 │   └── routers/
 │       ├── auth.py              # Endpoints /auth/register, /auth/login y /auth/me
-│       └── cats.py              # Endpoints /cats/breeds y /cats/search (The Cat API)
+│       └── cats.py              # Endpoints /cats/http y /cats/search (http.cat)
 └── frontend/
     ├── index.html
     └── src/
@@ -27,7 +27,7 @@ proyecto-cats/
         └── views/
             ├── LoginView.vue    # Vista de inicio de sesión
             ├── RegisterView.vue # Vista de registro
-            └── MainView.vue     # Vista principal post-login (plantilla base)
+            └── MainView.vue     # Vista principal post-login (explorador http.cat)
 ```
 
 ---
@@ -47,7 +47,7 @@ proyecto-cats/
 1. En `LoginView.vue`, el usuario ingresa correo y contraseña y se envía a `POST /auth/login`.
 2. El backend busca el usuario por correo y compara la contraseña recibida contra el hash guardado usando `verify_password`.
 3. Si las credenciales son válidas, `create_access_token` genera un **JWT** firmado (`HS256`, expiración por defecto de 60 minutos) con el `id` y correo del usuario.
-4. El frontend guarda el token en `localStorage` (`catscope_access_token`) y abre `MainView.vue`.
+4. El frontend guarda el token en `localStorage` (`catapi_access_token`) y abre `MainView.vue`.
 
 ### C. Verificación de sesión al recargar (`GET /auth/me`)
 1. Cada vez que se abre o recarga la aplicación, `App.vue` revisa si hay un token guardado en `localStorage`.
@@ -57,10 +57,10 @@ proyecto-cats/
    - Comprueba que el usuario asociado siga existiendo en SQLite.
 4. Si el token es válido, el usuario entra directo a `MainView.vue`. Si expiró o es inválido (`401`), el frontend elimina el token guardado y vuelve a `LoginView.vue`.
 
-### D. Vista principal, consumo de The Cat API y cierre de sesión
-- `MainView.vue` consulta al backend (`GET /cats/breeds` y `GET /cats/search?q=...`) enviando el JWT en `Authorization: Bearer <token>`.
-- El backend (`backend/routers/cats.py`) valida los parámetros de entrada, consulta **The Cat API** mediante `httpx.AsyncClient`, resuelve las imágenes de las razas y devuelve los datos normalizados (`CatBreedResponse`).
-- Incluye una barra de búsqueda en tiempo real (con *debounce* y cancelación de peticiones previas), sugerencias rápidas, paginación en el catálogo general y botón **Cerrar sesión**.
+### D. Vista principal, consumo de `http.cat` y cierre de sesión
+- `MainView.vue` consulta al backend (`GET /cats/http` y `GET /cats/search?q=...`) enviando el JWT en `Authorization: Bearer <token>`.
+- El backend (`backend/routers/cats.py`) valida los parámetros de entrada, consulta **http.cat** (`https://http.cat/{codigo}.json`) mediante `httpx.AsyncClient` con caché en memoria y devuelve los datos normalizados (`HttpCatResponse`).
+- Incluye una barra de búsqueda en tiempo real (por código exacto, prefijo, categoría como `4xx` o nombre), filtros por categoría (`1xx`–`5xx`), códigos rápidos, paginación y botón **Cerrar sesión**.
 
 ---
 
@@ -68,12 +68,12 @@ proyecto-cats/
 
 | Método | Ruta | Autenticación | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Pública | Verifica que FastAPI esté activo y si `CAT_API_KEY` está cargada. |
+| `GET` | `/` | Pública | Verifica que FastAPI esté activo y apunta a `https://http.cat`. |
 | `POST` | `/auth/register` | Pública | Registra un usuario nuevo y devuelve sus datos básicos (`201`). |
 | `POST` | `/auth/login` | Pública | Valida credenciales y devuelve `access_token` + datos del usuario. |
 | `GET` | `/auth/me` | Bearer JWT | Verifica el token activo y devuelve los datos del usuario autenticado. |
-| `GET` | `/cats/breeds` | Bearer JWT | Lista razas desde The Cat API con paginación (`limit`, `page`). |
-| `GET` | `/cats/search` | Bearer JWT | Busca razas en tiempo real en The Cat API (`q`, `limit`). |
+| `GET` | `/cats/http` | Bearer JWT | Lista códigos HTTP desde `http.cat` con paginación y filtro `category` (`1xx`–`5xx`). |
+| `GET` | `/cats/search` | Bearer JWT | Busca en tiempo real por código HTTP, prefijo, categoría o nombre (`q`, `limit`). |
 
 ---
 
@@ -98,7 +98,6 @@ uvicorn backend.main:app --reload
 SECRET_KEY=tu_clave_secreta_segura
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
-CAT_API_KEY=tu_api_key_de_the_cat_api
 ```
 
 ### Frontend (Vue 3 + Vite)

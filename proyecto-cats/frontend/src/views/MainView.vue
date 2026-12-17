@@ -2,9 +2,9 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ApiError,
-  fetchCatBreeds,
-  searchCatBreeds,
-  type CatBreed,
+  fetchHttpCats,
+  searchHttpCats,
+  type HttpCat,
   type User,
 } from '@/services/api'
 
@@ -16,14 +16,25 @@ const emit = defineEmits<{
   logout: []
 }>()
 
-const breeds = ref<CatBreed[]>([])
+const cats = ref<HttpCat[]>([])
+const failedImages = ref<Record<number, boolean>>({})
 const searchQuery = ref('')
+const selectedCategory = ref('')
 const page = ref(0)
 const loading = ref(true)
 const errorMessage = ref('')
 const activeMode = ref<'catalog' | 'search'>('catalog')
 
-const QUICK_SEARCHES = ['Bengal', 'Siamese', 'Persian', 'Maine Coon', 'Ragdoll']
+const CATEGORIES = [
+  { label: 'Todos', value: '' },
+  { label: '1xx', value: '1xx' },
+  { label: '2xx', value: '2xx' },
+  { label: '3xx', value: '3xx' },
+  { label: '4xx', value: '4xx' },
+  { label: '5xx', value: '5xx' },
+]
+
+const QUICK_CODES = ['200', '401', '404', '418', '500', '502']
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let activeController: AbortController | null = null
@@ -35,7 +46,7 @@ function cancelPendingRequest() {
   }
 }
 
-async function loadBreeds() {
+async function loadHttpCats() {
   cancelPendingRequest()
   const controller = new AbortController()
   activeController = controller
@@ -47,11 +58,17 @@ async function loadBreeds() {
   try {
     if (term) {
       activeMode.value = 'search'
-      breeds.value = await searchCatBreeds(term, 12, controller.signal)
+      cats.value = await searchHttpCats(term, 12, controller.signal)
     } else {
       activeMode.value = 'catalog'
-      breeds.value = await fetchCatBreeds(12, page.value, controller.signal)
+      cats.value = await fetchHttpCats(
+        12,
+        page.value,
+        selectedCategory.value || undefined,
+        controller.signal,
+      )
     }
+    failedImages.value = {}
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return
@@ -61,7 +78,7 @@ async function loadBreeds() {
       return
     }
     errorMessage.value =
-      error instanceof Error ? error.message : 'No se pudieron cargar los datos de gatos.'
+      error instanceof Error ? error.message : 'No se pudieron cargar los datos de http.cat.'
   } finally {
     if (activeController === controller) {
       loading.value = false
@@ -75,18 +92,27 @@ watch(searchQuery, (newValue, oldValue) => {
     clearTimeout(debounceTimer)
   }
 
-  // Reinicia la página al volver al catálogo general
   if (!newValue.trim() && oldValue.trim()) {
     page.value = 0
   }
 
   debounceTimer = setTimeout(() => {
-    void loadBreeds()
+    void loadHttpCats()
   }, 350)
 })
 
-function selectQuickSearch(term: string) {
-  searchQuery.value = term
+function selectCategory(category: string) {
+  selectedCategory.value = category
+  page.value = 0
+  if (searchQuery.value.trim()) {
+    searchQuery.value = ''
+    return
+  }
+  void loadHttpCats()
+}
+
+function selectQuickCode(code: string) {
+  searchQuery.value = code
 }
 
 function clearSearch() {
@@ -97,23 +123,15 @@ function changePage(delta: number) {
   const next = page.value + delta
   if (next < 0) return
   page.value = next
-  void loadBreeds()
+  void loadHttpCats()
 }
 
-function temperamentTags(temperament: string): string[] {
-  return temperament
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 3)
-}
-
-function handleImageError(breed: CatBreed) {
-  breed.image_url = null
+function handleImageError(statusCode: number) {
+  failedImages.value = { ...failedImages.value, [statusCode]: true }
 }
 
 onMounted(() => {
-  void loadBreeds()
+  void loadHttpCats()
 })
 
 onBeforeUnmount(() => {
@@ -128,7 +146,7 @@ onBeforeUnmount(() => {
       <div class="topbar-inner">
         <div class="topbar-brand">
           <div class="brand-badge" aria-hidden="true">C</div>
-          <span class="brand-name">CatScope</span>
+          <span class="brand-name">CatApi</span>
         </div>
 
         <div class="topbar-actions">
@@ -143,12 +161,12 @@ onBeforeUnmount(() => {
     </header>
 
     <main class="main-content">
-      <section class="search-panel" aria-label="Buscador de razas">
+      <section class="search-panel" aria-label="Buscador de códigos HTTP">
         <div class="panel-heading">
           <div>
-            <h1 class="panel-title">Explorar razas de gatos</h1>
+            <h1 class="panel-title">Explorar códigos HTTP con gatos</h1>
             <p class="panel-subtitle">
-              Datos e imágenes consultados en tiempo real desde The Cat API vía FastAPI.
+              Datos e imágenes consultados en tiempo real desde http.cat vía FastAPI.
             </p>
           </div>
         </div>
@@ -170,8 +188,8 @@ onBeforeUnmount(() => {
             v-model="searchQuery"
             type="search"
             class="search-input"
-            placeholder="Buscar raza en tiempo real (ej. Bengal, Siamese, Persian)..."
-            aria-label="Buscar razas de gatos"
+            placeholder="Buscar por código HTTP o nombre (ej. 404, 418, Not Found, 5xx)..."
+            aria-label="Buscar códigos HTTP en http.cat"
           />
 
           <button
@@ -184,31 +202,49 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div class="quick-filters">
-          <span class="quick-label">Sugerencias:</span>
-          <button
-            v-for="term in QUICK_SEARCHES"
-            :key="term"
-            type="button"
-            class="chip-btn"
-            :class="{ active: searchQuery.trim().toLowerCase() === term.toLowerCase() }"
-            @click="selectQuickSearch(term)"
-          >
-            {{ term }}
-          </button>
+        <div class="filters-stack">
+          <div class="quick-filters">
+            <span class="quick-label">Categorías:</span>
+            <button
+              v-for="cat in CATEGORIES"
+              :key="cat.label"
+              type="button"
+              class="chip-btn"
+              :class="{ active: !searchQuery.trim() && selectedCategory === cat.value }"
+              @click="selectCategory(cat.value)"
+            >
+              {{ cat.label }}
+            </button>
+          </div>
+
+          <div class="quick-filters">
+            <span class="quick-label">Códigos rápidos:</span>
+            <button
+              v-for="code in QUICK_CODES"
+              :key="code"
+              type="button"
+              class="chip-btn"
+              :class="{ active: searchQuery.trim() === code }"
+              @click="selectQuickCode(code)"
+            >
+              {{ code }}
+            </button>
+          </div>
         </div>
       </section>
 
       <div class="status-row">
         <p class="status-text">
           <template v-if="loading">
-            Consultando The Cat API...
+            Consultando http.cat...
           </template>
           <template v-else-if="activeMode === 'search'">
-            {{ breeds.length }} resultado(s) para «{{ searchQuery.trim() }}»
+            {{ cats.length }} resultado(s) para «{{ searchQuery.trim() }}»
           </template>
           <template v-else>
-            Mostrando {{ breeds.length }} razas · Página {{ page + 1 }}
+            Mostrando {{ cats.length }} código(s) HTTP
+            <template v-if="selectedCategory">({{ selectedCategory }})</template>
+            · Página {{ page + 1 }}
           </template>
         </p>
 
@@ -224,7 +260,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="btn btn-ghost"
-            :disabled="loading || breeds.length < 12"
+            :disabled="loading || cats.length < 12"
             @click="changePage(1)"
           >
             Siguiente
@@ -234,7 +270,7 @@ onBeforeUnmount(() => {
 
       <div v-if="errorMessage" class="error-box" role="alert">
         <p>{{ errorMessage }}</p>
-        <button type="button" class="btn btn-ghost" @click="loadBreeds">
+        <button type="button" class="btn btn-ghost" @click="loadHttpCats">
           Reintentar
         </button>
       </div>
@@ -250,23 +286,23 @@ onBeforeUnmount(() => {
         </article>
       </section>
 
-      <section v-else-if="breeds.length === 0" class="empty-state">
+      <section v-else-if="cats.length === 0" class="empty-state">
         <h2>Sin coincidencias</h2>
-        <p>No se encontraron razas para «{{ searchQuery.trim() }}».</p>
+        <p>No se encontraron códigos HTTP en http.cat para «{{ searchQuery.trim() }}».</p>
         <button type="button" class="btn btn-ghost" @click="clearSearch">
           Ver catálogo completo
         </button>
       </section>
 
-      <section v-else class="cats-grid" aria-label="Resultados de razas">
-        <article v-for="breed in breeds" :key="breed.id" class="cat-card">
+      <section v-else class="cats-grid" aria-label="Resultados de códigos HTTP">
+        <article v-for="cat in cats" :key="cat.status" class="cat-card">
           <div class="cat-media">
             <img
-              v-if="breed.image_url"
-              :src="breed.image_url"
-              :alt="breed.name"
+              v-if="!failedImages[cat.status]"
+              :src="cat.image_url"
+              :alt="`HTTP ${cat.status} - ${cat.name}`"
               loading="lazy"
-              @error="handleImageError(breed)"
+              @error="handleImageError(cat.status)"
             />
             <div v-else class="cat-media-fallback">
               Sin imagen disponible
@@ -275,36 +311,22 @@ onBeforeUnmount(() => {
 
           <div class="cat-body">
             <div class="cat-header">
-              <h2 class="cat-name">{{ breed.name }}</h2>
-              <span v-if="breed.origin" class="origin-badge">{{ breed.origin }}</span>
+              <h2 class="cat-name">{{ cat.status }} · {{ cat.name }}</h2>
+              <span class="origin-badge">{{ cat.category }}</span>
             </div>
 
-            <p v-if="breed.life_span" class="cat-meta">
-              Esperanza de vida: {{ breed.life_span }} años
-            </p>
-
-            <div v-if="breed.temperament" class="tag-list">
-              <span
-                v-for="tag in temperamentTags(breed.temperament)"
-                :key="tag"
-                class="trait-tag"
-              >
-                {{ tag }}
-              </span>
-            </div>
-
-            <p v-if="breed.description" class="cat-description">
-              {{ breed.description }}
+            <p v-if="cat.description" class="cat-description">
+              {{ cat.description }}
             </p>
 
             <a
-              v-if="breed.wikipedia_url"
-              :href="breed.wikipedia_url"
+              v-if="cat.detail_url"
+              :href="cat.detail_url"
               target="_blank"
               rel="noopener noreferrer"
               class="cat-link"
             >
-              Ver en Wikipedia ↗
+              Ver en http.cat ↗
             </a>
           </div>
         </article>
@@ -446,6 +468,12 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
 }
 
+.filters-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
 .quick-filters {
   display: flex;
   flex-wrap: wrap;
@@ -526,7 +554,7 @@ onBeforeUnmount(() => {
 }
 
 .cat-media {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 5 / 4;
   background: var(--bg-subtle);
   overflow: hidden;
 }
@@ -577,27 +605,6 @@ onBeforeUnmount(() => {
   color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
-}
-
-.cat-meta {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.trait-tag {
-  padding: 0.18rem 0.55rem;
-  border-radius: 6px;
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-  font-weight: 500;
 }
 
 .cat-description {
@@ -659,7 +666,7 @@ onBeforeUnmount(() => {
 }
 
 .skeleton-img {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 5 / 4;
   background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;

@@ -39,13 +39,11 @@ class TokenResponse(BaseModel):
     user: UserResponse
 
 
-# Esquema normalizado para devolver razas de The Cat API al frontend
-class CatBreedResponse(BaseModel):
-    id: str
+# Esquema normalizado para devolver códigos HTTP de http.cat al frontend
+class HttpCatResponse(BaseModel):
+    status: int
     name: str
-    origin: str = ""
-    temperament: str = ""
     description: str = ""
-    life_span: str = ""
-    image_url: str | None = None
-    wikipedia_url: str | None = None
+    image_url: str
+    detail_url: str | None = None
+    category: str

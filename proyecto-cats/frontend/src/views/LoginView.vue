@@ -53,7 +53,7 @@ async function handleSubmit() {
     <section class="auth-card" aria-labelledby="login-title">
       <div class="auth-brand">
         <div class="brand-badge" aria-hidden="true">C</div>
-        <span class="brand-name">CatScope</span>
+        <span class="brand-name">CatApi</span>
       </div>
 
       <header class="auth-header">
